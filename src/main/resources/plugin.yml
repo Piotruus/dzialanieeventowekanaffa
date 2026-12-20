@@ -1,0 +1,14 @@
+name: EventItems
+version: 1.0.0
+main: pl.eventitems.EventItems
+api-version: '1.21'
+description: Przedmioty eventowe - Kosa (border) i Lopata Grincha (spin)
+commands:
+  eventitem:
+    description: Zarzadzanie przedmiotami eventowymi
+    usage: /eventitem <give|reload> ...
+    aliases: [ei]
+    permission: eventitems.admin
+permissions:
+  eventitems.admin:
+    default: op

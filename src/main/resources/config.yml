@@ -1,0 +1,98 @@
+# Cooldown podawany w tickach (20 ticków = 1 sekunda)
+# Efekty: NAZWA:poziom[:sekundy]  (poziom 0 = I, 1 = II ...)
+items:
+  kosa:
+    material: NETHERITE_HOE
+    name: '&8Kosa'
+    lore:
+      - '&8 » &7Jest to przedmiot zdobyty podczas'
+      - '&8 » &fWydarzenia Halloweenowego 2026!'
+      - '&r'
+      - '&8 » &7Ty dostajesz &bszybkość&7, &epośpiech'
+      - '&8 » &7i &dregenerację &7na &f12 sekund&7!'
+      - '&r'
+      - '&8 » &7Ofiara dostaje &8ślepotę &7i'
+      - '&8 » &9spowolnienie &7na &f3 sekundy&7!'
+    customModelData: 1
+    glow: false
+    cooldown: 40
+    enchantments:
+      - MENDING:1
+      - DURABILITY:3
+    flags:
+      - HIDE_ENCHANTS
+      - HIDE_UNBREAKABLE
+    unbreakable: true
+    border:
+      duration: 12
+      size: 30
+      hideOtherPlayers: true
+    effects:
+      attacker:
+        - SPEED:1
+        - HASTE:1
+        - REGENERATION:1
+      victim:
+        - BLINDNESS:0:3
+        - SLOWNESS:1:3
+    messages:
+      attacker:
+        title: ''
+        subtitle: ''
+        chatMessage: ''
+      victim:
+        title: ''
+        subtitle: ''
+        chatMessage: ''
+      enabled: false
+    sounds:
+      enabled: false
+      activation:
+        sound: ''
+        volume: 1.0
+        pitch: 1.0
+
+  lopatagrincha:
+    material: DIAMOND_SHOVEL
+    name: '&a&lŁopata Grincha'
+    lore:
+      - '&8 » &7Jest to przedmiot zdobyty podczas'
+      - '&8 » &fWydarzenia Mikołajkowego 2026&7!'
+      - '&r'
+      - '&8 » &7Po &auderzeniu &7przeciwnika'
+      - '&8 » &7zaczyna się on &ckręcić &7co sekundę'
+      - '&8 » &7przez 4 sekundy!'
+    customModelData: 4572321
+    cooldown: 50
+    enchantments:
+      - DURABILITY:3
+      - EFFICIENCY:5
+    flags:
+      - HIDE_ENCHANTS
+      - HIDE_UNBREAKABLE
+      - HIDE_ATTRIBUTES
+    unbreakable: true
+    spin:
+      duration: 4
+      spinsPerSecond: 1
+    messages:
+      attacker:
+        title: ''
+        subtitle: ''
+        chatMessage: ''
+      victim:
+        title: ''
+        subtitle: '&7Zostałeś trafiony Łopatą Grincha!'
+        chatMessage: ''
+    sounds:
+      enabled: false
+      activation:
+        sound: ''
+        volume: 1.0
+        pitch: 1.0
+
+messages:
+  cooldown: '&cPoczekaj jeszcze &f%s s&c!'
+  reload: '&aPrzeładowano konfigurację.'
+  noItem: '&cNie ma takiego przedmiotu.'
+  given: '&aDano przedmiot &f%s &adla &f%s&a.'
