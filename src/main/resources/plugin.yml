@@ -6,7 +6,7 @@ description: Przedmioty eventowe - Kosa (border) i Lopata Grincha (spin)
 commands:
   eventitem:
     description: Zarzadzanie przedmiotami eventowymi
-    usage: /eventitem <give|reload> ...
+    usage: /eventitem [gui|give|reload] ...
     aliases: [ei]
     permission: eventitems.admin
 permissions:

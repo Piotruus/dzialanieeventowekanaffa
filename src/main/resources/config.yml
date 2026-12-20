@@ -15,7 +15,15 @@
 # Promień ochrony spawnu używany przy regions.* (-1 = wartość spawn-protection z serwera)
 spawnRadius: -1
 
+# GUI otwierane komendą /eventitem (lub /eventitem gui)
+gui:
+  title: '&8Przedmioty eventowe'
+  filler: GRAY_STAINED_GLASS_PANE
+  clickLore: '&eKliknij, aby odebrać przedmiot'
+
 messages:
+  taken: '&aOdebrano przedmiot &f%s&a.'
+  guiReload: '&aPrzeładowano konfigurację.'
   cooldown: '&cPoczekaj jeszcze &f{TIME}s&c!'
   reload: '&aPrzeładowano konfigurację.'
   noItem: '&cNie ma takiego przedmiotu.'
@@ -34,11 +42,11 @@ items:
       - '&r'
       - '&8 » &7Uderz gracza, a &doboje &7trafiacie'
       - '&8 » &7do &dinnego wymiaru &7na &f12 sekund&7.'
-      - '&8 » &7Inni gracze &7znikają, a ty dostajesz'
+      - '&8 » &7Inni gracze znikają, a ty dostajesz'
       - '&8 » &bszybkość&7, &epośpiech &7i &dregenerację&7!'
       - '&r'
-      - '&8 » &7Ofiara dostaje &8ślepotę &7i'
-      - '&8 » &9spowolnienie &7na &f3 sekundy&7!'
+      - '&8 » &7Ofiara dostaje &8ślepotę &7i &9spowolnienie'
+      - '&8 » &7na &f3 sekundy&7!'
     customModelData: 1
     glow: false
     cooldown: 40
@@ -89,7 +97,7 @@ items:
       - '&r'
       - '&8 » &7Po &auderzeniu &7przeciwnika'
       - '&8 » &7zaczyna się on &ckręcić &7co sekundę'
-      - '&8 » &7przez 4 sekundy!'
+      - '&8 » &7przez &f4 sekundy&7!'
     customModelData: 4572321
     cooldown: 50
     enchantments:
@@ -128,13 +136,19 @@ items:
       - '&8 » &7Jest to przedmiot zdobyty z'
       - '&8 » &fwydarzenia szkolnego 2024&7!'
       - '&r'
-      - '&8 » &7Po uderzeniu przeciwnika'
-      - '&8 » &7otrzymuje on &ctrujący efekt&7!'
+      - '&8 » &7Po uderzeniu przeciwnik zostaje &ctruty'
+      - '&8 » &7i traci &f½ serca &7co sekundę przez &f10 sekund&7!'
     customModelData: 14
     glow: false
     cooldown: 0
-    # obrażenia za jedno uderzenie w HP (1.0 = pół serca), ignorują zbroję
-    damage: 1.0
+    # obrażenia za samo uderzenie (0 = brak, całe obrażenia robi trucizna)
+    damage: 0.0
+    # trucizna: co sekundę zabiera damagePerSecond HP (1.0 = pół serca) przez duration sekund
+    # kolejne uderzenie odświeża truciznę (nie kumuluje się). Ignoruje zbroję.
+    poison:
+      duration: 10
+      damagePerSecond: 1.0
+      canKill: true
     enchantments:
       - DAMAGE_ALL:2
       - KNOCKBACK:1
@@ -145,11 +159,6 @@ items:
     unbreakable: true
     # duration w SEKUNDACH
     effects:
-      - particles: false
-        duration: 30
-        ambient: false
-        type: POISON
-        amplifier: 1
       - particles: false
         duration: 30
         ambient: false
@@ -178,10 +187,10 @@ items:
     lore:
       - '&8 » &7Jest to przedmiot zdobyty podczas'
       - '&8 » &fwydarzenia cyrkowego 2025&7!'
-      - '&7'
-      - '&8 » &7LPM: przywołuje &d3 fale Szczęk Evokera'
-      - '&8 » &7atakujące przeciwników na wprost.'
-      - '&7'
+      - '&r'
+      - '&8 » &7LPM: uderzenie zadaje &c6 serc &7i przywołuje'
+      - '&8 » &d3 fale Szczęk Evokera &7(też &c6 serc&7)!'
+      - '&r'
       - '&8 » &7PPM: &dznikasz na &e4s &7i tworzysz'
       - '&8 » &dklona &7biegnącego prosto przed siebie!'
     customModelData: 1
@@ -198,7 +207,9 @@ items:
       - HIDE_PLACED_ON
       - HIDE_ADDITIONAL_TOOLTIP
     unbreakable: true
-    # damage: obrażenia w HP (2 HP = 1 serce). True damage - ignoruje zbroję.
+    # hitDamage: obrażenia za uderzenie różdżką w gracza w HP (12.0 = 6 serc)
+    hitDamage: 12.0
+    # damage: obrażenia Szczęk w HP (2 HP = 1 serce). True damage - ignoruje zbroję.
     # 12.0 = 6 serc na jedno trafienie (każdy gracz max raz na użycie LPM)
     evokerFangs:
       waves: 3
@@ -206,14 +217,6 @@ items:
       distanceBetweenWaves: 2.0
       damage: 12.0
       delayBetweenWaves: 5
-    # Mały border wokół używającego (+ graczy w jego zasięgu).
-    # triggers: LPM i/lub PPM
-    border:
-      triggers:
-        - LPM
-      size: 15
-      duration: 6
-      hideOtherPlayers: false
     invisibility:
       duration: 4
     clone:

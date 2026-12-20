@@ -18,10 +18,14 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
@@ -48,6 +52,7 @@ public final class EventItems extends JavaPlugin implements Listener, TabExecuto
     private final Map<String, Long> cooldowns = new HashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>();
     private final Map<UUID, BukkitTask> spins = new HashMap<>();
+    private final Map<UUID, BukkitTask> poisons = new HashMap<>();
     private final Set<UUID> vanished = new HashSet<>();
     private final Map<UUID, BukkitTask> vanishTasks = new HashMap<>();
     private final Set<ArmorStand> clones = new HashSet<>();
@@ -91,6 +96,8 @@ public final class EventItems extends JavaPlugin implements Listener, TabExecuto
         new HashSet<>(sessions.values()).forEach(this::endSession);
         spins.values().forEach(BukkitTask::cancel);
         spins.clear();
+        poisons.values().forEach(BukkitTask::cancel);
+        poisons.clear();
         vanishTasks.values().forEach(BukkitTask::cancel);
         vanishTasks.clear();
         for (UUID id : new HashSet<>(vanished)) {
@@ -106,6 +113,14 @@ public final class EventItems extends JavaPlugin implements Listener, TabExecuto
 
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
+        if (args.length == 0 || args[0].equalsIgnoreCase("gui")) {
+            if (sender instanceof Player p) {
+                openGui(p);
+            } else {
+                sender.sendMessage("GUI jest dostępne tylko dla graczy. Użyj: /" + label + " give <przedmiot> <gracz>");
+            }
+            return true;
+        }
         if (args.length >= 1 && args[0].equalsIgnoreCase("reload")) {
             reloadConfig();
             sender.sendMessage(msg("messages.reload"));
@@ -129,7 +144,7 @@ public final class EventItems extends JavaPlugin implements Listener, TabExecuto
             sender.sendMessage(String.format(msg("messages.given"), id, target.getName()));
             return true;
         }
-        sender.sendMessage(ChatColor.YELLOW + "/" + label + " give <przedmiot> [gracz] | reload");
+        sender.sendMessage(ChatColor.YELLOW + "/" + label + " [gui] | give <przedmiot> [gracz] | reload");
         return true;
     }
 
@@ -137,7 +152,7 @@ public final class EventItems extends JavaPlugin implements Listener, TabExecuto
     public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String[] args) {
         List<String> out = new ArrayList<>();
         if (args.length == 1) {
-            out.addAll(List.of("give", "reload"));
+            out.addAll(List.of("gui", "give", "reload"));
         } else if (args.length == 2 && args[0].equalsIgnoreCase("give")) {
             ConfigurationSection items = getConfig().getConfigurationSection("items");
             if (items != null) out.addAll(items.getKeys(false));
@@ -270,7 +285,7 @@ public final class EventItems extends JavaPlugin implements Listener, TabExecuto
         switch (type) {
             case "WAND" -> {
                 e.setCancelled(true);
-                useWand(attacker, h, true);
+                useWand(attacker, h, true, victim);
             }
             case "BORDER_HIT" -> {
                 if (!(victim instanceof Player vp)) return;
@@ -303,7 +318,8 @@ public final class EventItems extends JavaPlugin implements Listener, TabExecuto
                 if (onCooldown(attacker, h.id(), "hit", s)) return;
                 if (!canDamage(victim)) return;
                 e.setDamage(0.0); // zamiast tego true damage z configu (knockback zostaje)
-                trueDamage(victim, s.getDouble("damage", 1.0), attacker);
+                trueDamage(victim, s.getDouble("damage", 0.0), attacker);
+                startPoison(victim, attacker, s);
                 applyMapEffects(victim, s.getMapList("effects"));
                 startCooldown(attacker, h.id(), "hit", s.getInt("cooldown", 0),
                         attacker.getInventory().getItemInMainHand().getType());
@@ -377,7 +393,38 @@ public final class EventItems extends JavaPlugin implements Listener, TabExecuto
         }
     }
 
-    // =================================================================== BORDER (Kosa + Różdżka)
+
+    // =================================================================== OŁÓWEK: trucizna
+
+    /** Co sekundę zabiera damagePerSecond HP (true damage) przez duration sekund. */
+    private void startPoison(LivingEntity victim, Player source, ConfigurationSection s) {
+        ConfigurationSection c = s.getConfigurationSection("poison");
+        if (c == null) return;
+        int seconds = c.getInt("duration", 10);
+        double dmg = c.getDouble("damagePerSecond", 1.0);
+        boolean canKill = c.getBoolean("canKill", true);
+
+        BukkitTask old = poisons.remove(victim.getUniqueId());
+        if (old != null) old.cancel();
+
+        BukkitTask task = new BukkitRunnable() {
+            int left = seconds;
+
+            @Override
+            public void run() {
+                if (!victim.isValid() || victim.isDead() || left-- <= 0) {
+                    poisons.remove(victim.getUniqueId());
+                    cancel();
+                    return;
+                }
+                double amount = canKill ? dmg : Math.min(dmg, victim.getHealth() - 1.0);
+                if (amount > 0 && canDamage(victim)) trueDamage(victim, amount, source);
+            }
+        }.runTaskTimer(this, 20L, 20L);
+        poisons.put(victim.getUniqueId(), task);
+    }
+
+    // =================================================================== BORDER (tylko Kosa)
 
     private boolean startBorder(Player center, Collection<Player> players, ConfigurationSection b, int duration) {
         for (Player p : players) if (sessions.containsKey(p.getUniqueId())) return false;
@@ -502,10 +549,14 @@ public final class EventItems extends JavaPlugin implements Listener, TabExecuto
         Held h = heldItem(e.getPlayer());
         if (h == null || !h.cfg().getString("type", "").equalsIgnoreCase("WAND")) return;
         e.setCancelled(true); // bez kopania / orania ziemi motyką
-        useWand(e.getPlayer(), h, a == Action.LEFT_CLICK_AIR || a == Action.LEFT_CLICK_BLOCK);
+        boolean left = a == Action.LEFT_CLICK_AIR || a == Action.LEFT_CLICK_BLOCK;
+        LivingEntity target = null;
+        // LPM w gracza = uderzenie (niezależnie od kolejności eventów)
+        if (left && e.getPlayer().getTargetEntity(4) instanceof LivingEntity le) target = le;
+        useWand(e.getPlayer(), h, left, target);
     }
 
-    private void useWand(Player p, Held h, boolean left) {
+    private void useWand(Player p, Held h, boolean left, LivingEntity target) {
         ConfigurationSection s = h.cfg();
         if (s.getBoolean("regions.disabledInSpawn", false) && inSpawn(p.getLocation())) return;
 
@@ -514,18 +565,17 @@ public final class EventItems extends JavaPlugin implements Listener, TabExecuto
         startCooldown(p, h.id(), action, s.getInt(left ? "leftClickCooldown" : "rightClickCooldown", 0), null);
 
         if (left) {
-            castFangs(p, s);
-            ConfigurationSection b = s.getConfigurationSection("border");
-            if (b != null && b.getStringList("triggers").stream().anyMatch(t -> t.equalsIgnoreCase("LPM"))) {
-                wandBorder(p, b);
+            String cast = castFangs(p, s);
+            // uderzenie różdżką w gracza: hitDamage (domyślnie 12 HP = 6 serc)
+            if (target != null && canDamage(target)) {
+                if (cast != null) castHits.get(cast).add(target.getUniqueId()); // Szczęki nie biją drugi raz
+                boolean protectedSpawn = s.getBoolean("regions.evokerFangsNoDamageInSpawn", false)
+                        && inSpawn(target.getLocation());
+                if (!protectedSpawn) trueDamage(target, s.getDouble("hitDamage", 12.0), p);
             }
             sendMessages(p, s.getConfigurationSection("messages.evokerFangs"), true);
             playSection(p.getLocation(), s.getConfigurationSection("sounds.lpm"), s.getBoolean("sounds.lpm.enabled", false));
         } else {
-            ConfigurationSection b = s.getConfigurationSection("border");
-            if (b != null && b.getStringList("triggers").stream().anyMatch(t -> t.equalsIgnoreCase("PPM"))) {
-                wandBorder(p, b);
-            }
             vanish(p, s);
             spawnClone(p, s);
             sendMessages(p, s.getConfigurationSection("messages.invisibility"), true);
@@ -533,23 +583,11 @@ public final class EventItems extends JavaPlugin implements Listener, TabExecuto
         }
     }
 
-    /** Mały border wokół używającego; obejmuje też graczy w jego zasięgu. */
-    private void wandBorder(Player p, ConfigurationSection b) {
-        double r = b.getDouble("size", 15) / 2.0;
-        List<Player> list = new ArrayList<>();
-        list.add(p);
-        for (Player o : p.getWorld().getPlayers()) {
-            if (o.equals(p) || sessions.containsKey(o.getUniqueId())) continue;
-            if (Math.abs(o.getX() - p.getX()) <= r && Math.abs(o.getZ() - p.getZ()) <= r) list.add(o);
-        }
-        startBorder(p, list, b, b.getInt("duration", 6));
-    }
-
     // ---- LPM: Szczęki Evokera
 
-    private void castFangs(Player p, ConfigurationSection s) {
+    private String castFangs(Player p, ConfigurationSection s) {
         ConfigurationSection f = s.getConfigurationSection("evokerFangs");
-        if (f == null) return;
+        if (f == null) return null;
         int waves = f.getInt("waves", 3);
         int per = f.getInt("fangsPerWave", 3);
         int delay = f.getInt("delayBetweenWaves", 5);
@@ -588,6 +626,7 @@ public final class EventItems extends JavaPlugin implements Listener, TabExecuto
                 }
             }, (long) w * delay);
         }
+        return cast;
     }
 
     /** Vanilla zadaje 6 dmg - anulujemy to i dajemy własne true damage (raz na gracza na rzut). */
@@ -720,6 +759,122 @@ public final class EventItems extends JavaPlugin implements Listener, TabExecuto
         int r = getConfig().getInt("spawnRadius", -1);
         if (r < 0) r = Bukkit.getSpawnRadius();
         return Math.abs(l.getX() - sp.getX()) <= r && Math.abs(l.getZ() - sp.getZ()) <= r;
+    }
+
+
+    // =================================================================== GUI
+
+    private static final class EventGui implements InventoryHolder {
+        final Map<Integer, String> slots = new HashMap<>();
+        int closeSlot = -1;
+        int reloadSlot = -1;
+        Inventory inventory;
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+    }
+
+    private void openGui(Player p) {
+        ConfigurationSection items = getConfig().getConfigurationSection("items");
+        List<String> ids = items == null ? new ArrayList<>() : new ArrayList<>(items.getKeys(false));
+        if (ids.size() > 28) ids = ids.subList(0, 28);
+        int n = ids.size();
+
+        // 3 rzędy dla <=7 przedmiotów (jeden środkowy rząd), inaczej siatka 7 kolumn
+        int rows = n <= 7 ? 3 : Math.min(6, (int) Math.ceil(n / 7.0) + 2);
+        int size = rows * 9;
+
+        EventGui holder = new EventGui();
+        Inventory inv = Bukkit.createInventory(holder, size, LEGACY.deserialize(getConfig().getString("gui.title", "&8Przedmioty eventowe")));
+        holder.inventory = inv;
+
+        // tło
+        Material fillerMat = Material.matchMaterial(getConfig().getString("gui.filler", "GRAY_STAINED_GLASS_PANE"));
+        ItemStack filler = new ItemStack(fillerMat == null ? Material.GRAY_STAINED_GLASS_PANE : fillerMat);
+        ItemMeta fm = filler.getItemMeta();
+        fm.displayName(Component.text(" "));
+        filler.setItemMeta(fm);
+        for (int i = 0; i < size; i++) inv.setItem(i, filler);
+
+        // przedmioty
+        String clickLore = getConfig().getString("gui.clickLore", "&eKliknij, aby odebrać przedmiot");
+        for (int i = 0; i < n; i++) {
+            String id = ids.get(i);
+            ConfigurationSection s = items.getConfigurationSection(id);
+            if (s == null) continue;
+            int slot;
+            if (n <= 7) {
+                slot = 9 + (9 - n) / 2 + i;
+            } else {
+                slot = 9 + (i / 7) * 9 + 1 + (i % 7);
+            }
+            ItemStack display = buildItem(id, s);
+            ItemMeta meta = display.getItemMeta();
+            List<Component> lore = meta.lore() == null ? new ArrayList<>() : new ArrayList<>(meta.lore());
+            lore.add(Component.empty());
+            lore.add(component(clickLore));
+            meta.lore(lore);
+            meta.getPersistentDataContainer().remove(idKey); // podgląd nie jest prawdziwym przedmiotem
+            display.setItemMeta(meta);
+            inv.setItem(slot, display);
+            holder.slots.put(slot, id);
+        }
+
+        // przyciski
+        holder.closeSlot = size - 5;
+        inv.setItem(holder.closeSlot, namedItem(Material.BARRIER, "&cZamknij"));
+        holder.reloadSlot = size - 1;
+        inv.setItem(holder.reloadSlot, namedItem(Material.BOOK, "&aPrzeładuj config"));
+
+        p.openInventory(inv);
+    }
+
+    private ItemStack namedItem(Material m, String name) {
+        ItemStack it = new ItemStack(m);
+        ItemMeta meta = it.getItemMeta();
+        meta.displayName(component(name));
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    @EventHandler
+    public void onGuiClick(InventoryClickEvent e) {
+        if (!(e.getView().getTopInventory().getHolder() instanceof EventGui gui)) return;
+        e.setCancelled(true); // nic nie wolno wynosić ani wkładać
+        if (!(e.getWhoClicked() instanceof Player p)) return;
+        if (e.getClickedInventory() != e.getView().getTopInventory()) return;
+        if (!p.hasPermission("eventitems.admin")) {
+            p.closeInventory();
+            return;
+        }
+
+        int slot = e.getSlot();
+        if (slot == gui.closeSlot) {
+            p.closeInventory();
+            return;
+        }
+        if (slot == gui.reloadSlot) {
+            reloadConfig();
+            p.sendMessage(msg("messages.guiReload"));
+            Bukkit.getScheduler().runTask(this, () -> openGui(p));
+            return;
+        }
+        String id = gui.slots.get(slot);
+        if (id == null) return;
+        ConfigurationSection s = getConfig().getConfigurationSection("items." + id);
+        if (s == null) return;
+
+        p.getInventory().addItem(buildItem(id, s))
+                .values().forEach(i -> p.getWorld().dropItem(p.getLocation(), i));
+        p.sendMessage(String.format(msg("messages.taken"), id));
+        p.playSound(p.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.6f, 1.2f);
+    }
+
+    @EventHandler
+    public void onGuiDrag(InventoryDragEvent e) {
+        if (e.getView().getTopInventory().getHolder() instanceof EventGui) e.setCancelled(true);
     }
 
     // =================================================================== wiadomości / dźwięki
