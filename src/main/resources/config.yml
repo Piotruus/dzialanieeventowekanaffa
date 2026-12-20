@@ -1,15 +1,41 @@
-# Cooldown podawany w tickach (20 ticków = 1 sekunda)
-# Efekty: NAZWA:poziom[:sekundy]  (poziom 0 = I, 1 = II ...)
+# =====================================================================
+#  EventItems - konfiguracja
+#  Typy przedmiotów (klucz "type"):
+#    BORDER_HIT  - uderzenie gracza tworzy border (Kosa)
+#    SPIN_HIT    - uderzenie kręci ofiarą (Łopata Grincha)
+#    POISON_HIT  - uderzenie zadaje małe obrażenia + efekty (Zatruty ołówek)
+#    WAND        - LPM / PPM z umiejętnościami (Różdżka iluzjonisty)
+#
+#  Cooldown podawany w tickach (20 ticków = 1 sekunda).
+#  Obrażenia w HP (2 HP = 1 serce) i są "true damage" (ignorują zbroję).
+#  Poziom efektu to amplifier: 0 = I, 1 = II, ...
+#  Placeholdery w wiadomości cooldownu: {TIME}, {PLAYER}
+# =====================================================================
+
+# Promień ochrony spawnu używany przy regions.* (-1 = wartość spawn-protection z serwera)
+spawnRadius: -1
+
+messages:
+  cooldown: '&cPoczekaj jeszcze &f{TIME}s&c!'
+  reload: '&aPrzeładowano konfigurację.'
+  noItem: '&cNie ma takiego przedmiotu.'
+  given: '&aDano przedmiot &f%s &adla &f%s&a.'
+
 items:
+
+  # ------------------------------------------------------------------ KOSA
   kosa:
+    type: BORDER_HIT
     material: NETHERITE_HOE
     name: '&8Kosa'
     lore:
       - '&8 » &7Jest to przedmiot zdobyty podczas'
       - '&8 » &fWydarzenia Halloweenowego 2026!'
       - '&r'
-      - '&8 » &7Ty dostajesz &bszybkość&7, &epośpiech'
-      - '&8 » &7i &dregenerację &7na &f12 sekund&7!'
+      - '&8 » &7Uderz gracza, a &doboje &7trafiacie'
+      - '&8 » &7do &dinnego wymiaru &7na &f12 sekund&7.'
+      - '&8 » &7Inni gracze &7znikają, a ty dostajesz'
+      - '&8 » &bszybkość&7, &epośpiech &7i &dregenerację&7!'
       - '&r'
       - '&8 » &7Ofiara dostaje &8ślepotę &7i'
       - '&8 » &9spowolnienie &7na &f3 sekundy&7!'
@@ -52,7 +78,9 @@ items:
         volume: 1.0
         pitch: 1.0
 
+  # ------------------------------------------------------------------ ŁOPATA GRINCHA
   lopatagrincha:
+    type: SPIN_HIT
     material: DIAMOND_SHOVEL
     name: '&a&lŁopata Grincha'
     lore:
@@ -91,8 +119,131 @@ items:
         volume: 1.0
         pitch: 1.0
 
-messages:
-  cooldown: '&cPoczekaj jeszcze &f%s s&c!'
-  reload: '&aPrzeładowano konfigurację.'
-  noItem: '&cNie ma takiego przedmiotu.'
-  given: '&aDano przedmiot &f%s &adla &f%s&a.'
+  # ------------------------------------------------------------------ ZATRUTY OŁÓWEK
+  zatrutyolowek:
+    type: POISON_HIT
+    material: LIME_CANDLE
+    name: '&a&lZatruty ołówek'
+    lore:
+      - '&8 » &7Jest to przedmiot zdobyty z'
+      - '&8 » &fwydarzenia szkolnego 2024&7!'
+      - '&r'
+      - '&8 » &7Po uderzeniu przeciwnika'
+      - '&8 » &7otrzymuje on &ctrujący efekt&7!'
+    customModelData: 14
+    glow: false
+    cooldown: 0
+    # obrażenia za jedno uderzenie w HP (1.0 = pół serca), ignorują zbroję
+    damage: 1.0
+    enchantments:
+      - DAMAGE_ALL:2
+      - KNOCKBACK:1
+    flags:
+      - HIDE_ENCHANTS
+      - HIDE_ATTRIBUTES
+      - HIDE_UNBREAKABLE
+    unbreakable: true
+    # duration w SEKUNDACH
+    effects:
+      - particles: false
+        duration: 30
+        ambient: false
+        type: POISON
+        amplifier: 1
+      - particles: false
+        duration: 30
+        ambient: false
+        type: WEAKNESS
+        amplifier: 1
+    messages:
+      hitter:
+        title: ''
+        subtitle: ''
+        chatMessage: ''
+      target:
+        title: ''
+        subtitle: ''
+        chatMessage: ''
+      hit:
+        enabled: true
+        sound: ENTITY_SPLASH_POTION_BREAK
+        volume: 1.0
+        pitch: 0.8
+
+  # ------------------------------------------------------------------ RÓŻDŻKA ILUZJONISTY
+  rozdzka_iluzjonisty:
+    type: WAND
+    material: GOLDEN_HOE
+    name: '&5&lRóżdżka iluzjonisty'
+    lore:
+      - '&8 » &7Jest to przedmiot zdobyty podczas'
+      - '&8 » &fwydarzenia cyrkowego 2025&7!'
+      - '&7'
+      - '&8 » &7LPM: przywołuje &d3 fale Szczęk Evokera'
+      - '&8 » &7atakujące przeciwników na wprost.'
+      - '&7'
+      - '&8 » &7PPM: &dznikasz na &e4s &7i tworzysz'
+      - '&8 » &dklona &7biegnącego prosto przed siebie!'
+    customModelData: 1
+    # cooldowny w tickach: 60 = 3s, 120 = 6s
+    leftClickCooldown: 60
+    rightClickCooldown: 120
+    enchantments: []
+    flags:
+      - HIDE_ATTRIBUTES
+      - HIDE_ENCHANTS
+      - HIDE_UNBREAKABLE
+      - HIDE_POTION_EFFECTS
+      - HIDE_DESTROYS
+      - HIDE_PLACED_ON
+      - HIDE_ADDITIONAL_TOOLTIP
+    unbreakable: true
+    # damage: obrażenia w HP (2 HP = 1 serce). True damage - ignoruje zbroję.
+    # 12.0 = 6 serc na jedno trafienie (każdy gracz max raz na użycie LPM)
+    evokerFangs:
+      waves: 3
+      fangsPerWave: 3
+      distanceBetweenWaves: 2.0
+      damage: 12.0
+      delayBetweenWaves: 5
+    # Mały border wokół używającego (+ graczy w jego zasięgu).
+    # triggers: LPM i/lub PPM
+    border:
+      triggers:
+        - LPM
+      size: 15
+      duration: 6
+      hideOtherPlayers: false
+    invisibility:
+      duration: 4
+    clone:
+      runDuration: 4
+      speed: 0.3
+      stationary: false
+    messages:
+      evokerFangs:
+        title: ''
+        subtitle: '&aSzczęki Evokera&7 zostały &aaktywowane&7!'
+        chatMessage: ''
+      invisibility:
+        title: ''
+        subtitle: '&aZniknięcie &7zostało &aaktywowane&7!'
+        chatMessage: ''
+      visibility_restored:
+        title: ''
+        subtitle: '&cZnowu jesteś widoczny!'
+        chatMessage: ''
+    regions:
+      disabledInSpawn: true
+      evokerFangsNoDamageInSpawn: true
+    sounds:
+      lpm:
+        enabled: true
+        sound: ENTITY_ILLUSIONER_CAST_SPELL
+        volume: 1.0
+        pitch: 1.0
+      ppm:
+        enabled: true
+        sound: ENTITY_ILLUSIONER_PREPARE_BLINDNESS
+        volume: 1.0
+        pitch: 1.2
